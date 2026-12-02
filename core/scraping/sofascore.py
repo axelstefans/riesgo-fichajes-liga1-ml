@@ -68,7 +68,10 @@ def _hacer_peticion_segura(url: str, descripcion: str) -> dict[str, Any] | list[
     )
 
     if response.status_code != 200:
-        logger.error(f"❌ Error HTTP {response.status_code} en {descripcion}")
+        if response.status_code == 404:
+            logger.debug(f"ℹ️ Recurso no encontrado (HTTP 404) en {descripcion}")
+        else:
+            logger.error(f"❌ Error HTTP {response.status_code} en {descripcion}")
         # Reintentamos solo ante saturación (429) o errores internos del servidor (5xx)
         if response.status_code in [429, 500, 502, 503, 504]:
             raise ScrapingRetryableError(f"HTTP {response.status_code}")
@@ -407,23 +410,28 @@ def obtener_stats_sofascore(player_id: str) -> dict[str, Any] | None:
         print("⚠️ Falló lista. Activando Plan B...")
         fuente_datos = _obtener_ids_desde_ultimos_partidos(player_id) or []
 
-    # Agrupar por AÑO
+    # Agrupar por AÑO (restringido a temporadas consolidadas <= 2025)
     anios_map = defaultdict(list)
     for item in fuente_datos:
         y_str = item["year_str"]
         try:
-            if "26" in y_str:
-                yi = 2026
-            elif "25" in y_str:
+            if "25" in y_str:
                 yi = 2025
             elif "24" in y_str:
                 yi = 2024
+            elif "23" in y_str:
+                yi = 2023
+            elif "22" in y_str:
+                yi = 2022
+            elif "21" in y_str:
+                yi = 2021
             else:
                 yi = int(y_str[:4])
-        except:
+        except Exception:
             yi = 0
 
-        if yi > 2020:
+        # Solo temporadas cerradas y consolidadas (2021 a 2025)
+        if 2020 < yi <= 2025:
             anios_map[yi].append(item)
 
     backup_internacional = None

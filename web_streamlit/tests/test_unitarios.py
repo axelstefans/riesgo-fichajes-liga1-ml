@@ -30,7 +30,7 @@ def test_existencia_y_carga_assets():
 def test_integridad_metadatos():
     """Prueba 2: Verifica que los metadatos tengan las claves necesarias."""
     _, metadata, _ = load_prediction_assets(ASSETS_DIR)
-    claves_necesarias = ["features_list", "optimal_threshold", "model_name"]
+    claves_necesarias = ["features_list", "decision_threshold", "model_name"]
     for clave in claves_necesarias:
         assert clave in metadata, f"Falta la clave crítica {clave} en metadata"
 

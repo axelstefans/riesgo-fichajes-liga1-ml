@@ -1,63 +1,103 @@
-<div align="center"> 
-<!-- <img src="docs/assets/logo.png" alt="Riesgo Fichajes Logo" width="200"/> --> 
+<div align="center">
 
-# Riesgo Fichajes - Liga 1 ML 
+# Riesgo Fichajes - Liga 1 ML
 
-**A Machine Learning pipeline and Streamlit application for predicting transfer risk in Peru's Liga 1.** 
+**End-to-end Machine Learning pipeline and Streamlit application for predicting football transfer risk in Peru's Liga 1.**
 
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/) 
-[![Streamlit](https://img.shields.io/badge/Streamlit-App-FF4B4B.svg)](https://streamlit.io/) 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT) 
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-App-FF4B4B.svg)](https://streamlit.io/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-</div> 
+</div>
 
---- 
+---
 
-## 📖 Description 
+## Overview
 
-**Riesgo Fichajes** is an academic Machine Learning project designed to augment human football scouting with quantitative risk signals. By analyzing historical pre-transfer technical and tactical performance data, the system predicts whether a new signing ("fichaje") in Peru's top football division (Liga 1) will be a high-risk or low-risk investment. 
+**Riesgo Fichajes - Liga 1 ML** complements football scouting with quantitative risk signals before signing a player. Given pre-transfer technical-tactical performance and transfer context, the system estimates whether an incoming signing in Peru's Liga 1 represents a **High Risk** or **Low Risk** investment.
 
-The core predictive engine is a `scikit-learn` RandomForest classifier trained on normalized, per-90-minute statistical metrics. The project features a complete offline data scraping pipeline and an interactive online Streamlit application equipped with SHAP explainability and Groq-powered LLM narrative scouting reports. 
+- **Scope:** Outfield players only (goalkeepers are excluded) with at least **450 minutes played** in the prior season to ensure statistical stability of per-90 metrics.
+- **Labeling:** Target risk (`riesgo_fichaje`) combines post-transfer inactivity (`< 450 min` in the destination season) and a position-weighted composite performance z-score evaluated against an **expanding historical window** to prevent temporal data leakage.
+- **Explainability:** Each prediction includes **SHAP (`TreeExplainer`)** feature attributions and an optional scouting narrative generated with the **Groq API** (`llama-3.3-70b-versatile`).
 
-> **⚠️ Current Status:** The repository is currently undergoing a major structural refactoring sprint to resolve "Split-Brain" architecture (DRY violations), lock dependencies, and implement rigorous automated testing. 
+## Verified Dataset & Model Performance
 
-## 🗂️ Project Structure 
+### Dataset Summary
+- **Raw scraped transfers:** **1,228 records** across 8 seasons (`2017–2025`, 654 unique players) collected from Transfermarkt and SofaScore.
+- **Curated modeling dataset:** **889 observations** from **523 unique players** (`2018–2025`) after minimum-minutes filtering (`>= 450 min`), anomaly removal, and temporal alignment.
+- **Class distribution:** 478 Low Risk (`53.8%`) / 411 High Risk (`46.2%`).
+- **Features:** **31** per-90 technical-tactical, percentage, demographic, and contextual features.
 
-The repository is logically divided into data extraction, offline model training, and the online web application. 
+### Model Evaluation (6 Algorithms Benchmarked)
+Six classifiers (`RandomForest`, `LightGBM`, `XGBoost`, `LogisticRegression`, `AdaBoost`, `GaussianNB`) were evaluated using **5-fold temporal Walk-Forward Cross-Validation** (`2020–2021` through `2024–2025`) plus a strict **temporal hold-out** on the latest season (`2024–2025`).
 
-- **`scripts/`**: The 5-phase offline ML pipeline. 
-  - *Phase 1:* Player ID collection via Transfermarkt. 
-  - *Phase 2:* Raw statistics extraction via SofaScore. 
-  - *Phase 3:* Feature engineering and normalization (per-90 metrics). 
-  - *Phase 4:* Labeling logic (expanding-window z-score + inactivity rules). 
-  - *Phase 5:* Model training, walk-forward cross-validation, and `.joblib` export. 
-- **`web_streamlit/`**: The interactive Streamlit web application. Contains the UI routing (`app.py`), live prediction logic, and LLM integrations. 
-- **`core/`** *(Upcoming)*: A unified library for shared scraping clients, feature engineering mathematics, and central constants to prevent Training-Serving Skew. 
-- **`datos_entrada/` & `datos_salida/`**: Directories containing raw transfer lists, intermediate processed files, and the final training CSVs. 
-- **`model_artifacts/`**: Serialized production models, hyperparameters, and evaluation plots. 
+| Evaluation Split (`RandomForest` Production Model) | Accuracy | Precision (macro) | Recall (macro) | F1-Score (macro) | ROC-AUC |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Temporal Hold-Out (`2024–2025`, `n=172`; train `n=717`)** | **72.1%** | 71.1% | 70.4% | 70.7% | **0.72** |
+| **Walk-Forward CV (5 folds mean, `2020–2025`)** | **67.2%** | 67.4% | 67.1% | 66.6% | **0.69** |
 
-## 📊 Data Sources 
+## Tech Stack
 
-This project relies on a custom multi-stage web scraping pipeline. No static datasets are used. 
-- [**Transfermarkt**](https://www.transfermarkt.com/): Scraped for seasonal transfer lists, player biographical data (age, nationality), and club history. 
-- [**SofaScore**](https://www.sofascore.com/): Scraped via REST API to collect granular, season-long technical-tactical statistics for each player. 
+- **Data & ML:** Python 3.11+, Pandas, NumPy, Scikit-Learn, Joblib, SHAP
+- **Web App & Visualization:** Streamlit, Plotly, Matplotlib
+- **Data Extraction:** `curl_cffi`, Scrapling, Tenacity (Transfermarkt & SofaScore)
+- **LLM Narrative Reports (Optional):** Groq API (`llama-3.3-70b-versatile`)
+- **Testing & Validation:** Pytest, runtime DataFrame schema & domain-bound validation (`core/validation.py`)
 
-## ⚙️ Installation & Setup 
+## Project Structure
 
-Ensure you have Python 3.11+ installed. We recommend using a virtual environment. 
+```text
+riesgo-fichajes-liga1-ml/
+├── core/                  # Shared constants, feature engineering, schema validation, and scrapers
+├── scripts/               # 5-phase offline ML pipeline (IDs, scraping, preprocessing, labeling, modeling)
+├── web_streamlit/         # Interactive Streamlit app (live SofaScore lookup, SHAP, Groq reports)
+├── tests/                 # Unit tests for feature math, risk thresholds, and runtime schema guards
+├── model_artifacts/       # Serialized RandomForest model, metadata, and evaluation plots
+├── datos_entrada/         # Raw seasonal transfer lists
+├── datos_salida/          # Intermediate and final curated datasets
+└── reports/               # EDA outputs and Walk-Forward model comparison tables/plots
+```
 
-```bash 
-# 1. Clone the repository 
-git clone [https://github.com/axelstefans/riesgo-fichajes-liga1-ml.git](https://github.com/axelstefans/riesgo-fichajes-liga1-ml.git) 
-cd riesgo-fichajes-liga1-ml 
+## Installation & Usage
 
-# 2. Create and activate a virtual environment (Windows) 
-python -m venv venv 
-.\venv\Scripts\activate 
+### 1. Clone and set up the environment
 
-# For Linux/macOS: 
-# python3 -m venv venv 
-# source venv/bin/activate 
+```bash
+git clone https://github.com/axelstefans/riesgo-fichajes-liga1-ml.git
+cd riesgo-fichajes-liga1-ml
 
-# 3. Install the required dependencies 
+# Windows
+python -m venv venv
+.\venv\Scripts\activate
+
+# Linux / macOS
+# python3 -m venv venv
+# source venv/bin/activate
+
 pip install -r requirements.txt
+```
+
+### 2. Configure optional LLM narrative reports
+
+The app works without an API key; if `GROQ_API_KEY` is not set, numerical risk predictions and SHAP explanations still run normally and the narrative section degrades gracefully.
+
+```bash
+cp .env.example .env
+# Edit .env and set GROQ_API_KEY=your_groq_api_key_here
+```
+
+### 3. Run the Streamlit app
+
+```bash
+streamlit run web_streamlit/app.py
+```
+
+### 4. Run the test suite
+
+```bash
+pytest -v
+```
+
+## License
+
+This project is licensed under the MIT License — see [LICENSE](LICENSE) for details.

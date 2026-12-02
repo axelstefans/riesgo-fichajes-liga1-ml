@@ -56,6 +56,8 @@ def _reset_session():
     st.session_state.search_results = []
     st.session_state.datos_actuales = {}
     st.session_state.info_origen = ""
+    st.session_state.force_prediction = False
+    st.session_state.pending_raw_data = None
 
 
 # --- CONFIGURACIÓN DE PÁGINA ---
@@ -130,7 +132,7 @@ def _mostrar_resultados(nombre_jugador, proba, explainer, X, metadata, datos_ext
     if etiqueta == "ALTO RIESGO":
         main_color, bg_color, icon = "#ef4444", "#fef2f2", "⚠️"
     else:
-        main_color, bg_color, icon = "#22c55e", "#f0fdf4", "✅"
+        main_color, bg_color, icon = "#22c55e", "#f0fdf4", ""
 
     # DASHBOARD VISUAL
     with st.container(border=True):
@@ -181,7 +183,7 @@ def _mostrar_resultados(nombre_jugador, proba, explainer, X, metadata, datos_ext
                 paper_bgcolor="rgba(0,0,0,0)",
             )
             st.plotly_chart(
-                fig, use_container_width=True, config={"displayModeBar": False}
+                fig, width="stretch", config={"displayModeBar": False}
             )
 
     # ANÁLISIS IA
@@ -255,16 +257,14 @@ def _mostrar_resultados(nombre_jugador, proba, explainer, X, metadata, datos_ext
                 )
                 fig, ax = plt.subplots(figsize=(10, 6))
                 shap.plots.waterfall(explanation, max_display=10, show=False)
-                st.pyplot(fig, use_container_width=True)
+                st.pyplot(fig, width="stretch")
                 plt.close(fig)
 
         except Exception as e:
             st.warning(f"No se pudo generar el detalle explicativo: {e}")
 
 
-# ==============================================================================
 # RENDERIZADO PRINCIPAL
-# ==============================================================================
 def render():
     st.title("Evaluación Individual")
     st.markdown(
@@ -277,6 +277,8 @@ def render():
         st.session_state.datos_actuales = {}
     if "info_origen" not in st.session_state:
         st.session_state.info_origen = ""
+    if "force_prediction" not in st.session_state:
+        st.session_state.force_prediction = False
 
     try:
         model, metadata, explainer = _load_artifacts()
@@ -295,7 +297,7 @@ def render():
                 label_visibility="collapsed",
             )
         with c2:
-            if st.button("🔍 Buscar", use_container_width=True):
+            if st.button("🔍 Buscar", width="stretch"):
                 _reset_session()
                 if len(search_query) > 2:
                     with st.spinner("Conectando..."):
@@ -474,10 +476,13 @@ def render():
 
             st.write("")
             submitted = st.form_submit_button(
-                "🚀 EJECUTAR ANÁLISIS DE RIESGO", use_container_width=True
+                "🚀 EJECUTAR ANÁLISIS DE RIESGO", width="stretch"
             )
 
         if submitted:
+            # Al presionar el botón del formulario, reiniciamos el flag de forzado
+            st.session_state.force_prediction = False
+
             if not club_destino:
                 st.error("⚠️ Falta Club Destino")
                 return
@@ -519,6 +524,26 @@ def render():
                 "dribbledPast": dribbledPast,
                 "clearances": clearances,
             }
+
+            # Guardar en session_state para permitir forzar la inferencia si aplica
+            st.session_state.pending_raw_data = raw_data
+
+        raw_data = st.session_state.get("pending_raw_data")
+        if raw_data:
+            minutes = raw_data.get("minutesPlayed", 0)
+
+            # --- GUARDA DE NEGOCIO ACADÉMICA (< 450 MINUTOS) ---
+            if minutes < 450 and not st.session_state.get("force_prediction", False):
+                st.warning(
+                    "⚠️ Muestra insuficiente (< 450 minutos jugados): Según la metodología de la investigación, "
+                    "el jugador no cuenta con el rodaje estadístico mínimo representativo para una inferencia confiable. "
+                    "En la base de datos de entrenamiento, la inactividad por debajo de 450 minutos se clasifica "
+                    "directamente como Alto Riesgo por falta de disponibilidad deportiva."
+                )
+                if st.button("⚠️ Forzar predicción de todos modos (Extrapolación)", type="secondary"):
+                    st.session_state.force_prediction = True
+                    st.rerun()
+                return
 
             try:
                 with st.spinner("Calculando..."):

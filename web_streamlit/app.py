@@ -1,9 +1,19 @@
 # app.py
+import sys
+from pathlib import Path
+
+# Ensure root and scripts directories are on sys.path
+APP_DIR = Path(__file__).resolve().parent
+ROOT_DIR = APP_DIR.parent
+SCRIPTS_DIR = ROOT_DIR / "scripts"
+
+for p in [ROOT_DIR, SCRIPTS_DIR, APP_DIR]:
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+
 import streamlit as st
 
-# ----------------------------
 # Configuración base
-# ----------------------------
 st.set_page_config(
     page_title="Riesgo Fichajes Liga 1",
     page_icon="⚽",
@@ -11,9 +21,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# ----------------------------
 # Tema claro y profesional
-# ----------------------------
 st.markdown(
     """
 <style>
@@ -91,9 +99,7 @@ hr {
     unsafe_allow_html=True,
 )
 
-# ----------------------------
 # Sidebar
-# ----------------------------
 try:
     from components.sidebar import render_sidebar
 
@@ -145,7 +151,6 @@ def render_home():
     )
     st.divider()
 
-    # ✅ CORREGIDO: Solo 1 card para Evaluación Individual
     st.markdown("### Evaluación Individual de Jugadores")
     st.markdown(
         """
@@ -162,9 +167,7 @@ def render_home():
     )
 
 
-# ----------------------------
 # Router
-# ----------------------------
 try:
     if modo == "Inicio":
         render_home()
@@ -174,7 +177,6 @@ try:
 
         render_individual()
 
-    # ✅ ELIMINADAS: Referencias a lotes y analisis
 
     else:
         st.error(f"⚠️ Modo no reconocido: '{modo}'")

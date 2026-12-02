@@ -5,28 +5,38 @@ env/
 
 # Agentes de IA
 .agents/
+skills-lock.json
 
-# Python (Caché y temporales)
+# Python (Caché, bytecode y testing)
 __pycache__/
 *.py[cod]
+*.pyc
 *$py.class
 *.so
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.log
 
 # Jupyter Notebooks (Puntos de control ocultos)
 .ipynb_checkpoints
 
-# IDEs y Editores (Configuraciones locales)
+# IDEs, Editores y SO
 .vscode/
 .idea/
 *.swp
 *.swo
+.DS_Store
+Thumbs.db
+.devcontainer/devcontainer.json
 
 # Streamlit (Caché local)
 .streamlit/
 
-# Datos (Para evitar subir CSVs gigantes por error)
+# Datos y archivos temporales
 *.csv
 *.xlsx
 *.parquet
-skills-lock.json
-.devcontainer/devcontainer.json
+sofascore_data.json

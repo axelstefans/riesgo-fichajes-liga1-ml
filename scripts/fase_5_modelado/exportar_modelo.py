@@ -30,9 +30,7 @@ sns.set_style("whitegrid")
 plt.rcParams["font.family"] = "sans-serif"
 plt.rcParams["font.size"] = 11
 
-# =========================
 # CONFIGURACIÓN GLOBAL
-# =========================
 SEED = 42
 np.random.seed(SEED)
 
@@ -41,7 +39,7 @@ CSV_PATH = "datos_salida/finales/dataset_entrenamiento_final.csv"
 TARGET_COL = "riesgo_fichaje"
 OUTDIR_PATH = "model_artifacts/produccion_randomforest"
 
-# ✅ Hiperparámetros OPTIMIZADOS de RandomForest
+# Hiperparámetros OPTIMIZADOS de RandomForest
 HYPERPARAMS_RF = {
     "n_estimators": 500,
     "max_depth": 12,
@@ -59,7 +57,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# ✅ LIMPIO: Sin score_ponderado
+# Sin score_ponderado
 EXCLUDE_COLS_BASE = {
     "tm_id",
     "ss_id",
@@ -69,9 +67,7 @@ EXCLUDE_COLS_BASE = {
 }
 
 
-# =========================
 # SELECCIÓN DE FEATURES
-# =========================
 def seleccionar_features(df: pd.DataFrame, target: str) -> list[str]:
     """
     Selecciona features para el modelo (consistente con entrenar_modelos_comparativo.py).
@@ -106,9 +102,7 @@ def ordenar_temporadas(vals):
     return sorted(vals, key=lambda s: tuple(map(int, s.split("_"))))
 
 
-# =========================
 # GRÁFICOS DE DIAGNÓSTICO
-# =========================
 def plot_confusion_matrix(y_true, y_pred, outdir: Path):
     """Genera matriz de confusión."""
     logger.info("📊 Generando Matriz de Confusión...")
@@ -352,9 +346,7 @@ def plot_convergence_curve(X_train, y_train, X_test, y_test, outdir: Path):
     }
 
 
-# =========================
 # ENTRENAMIENTO Y EXPORTACIÓN
-# =========================
 def entrenar_y_exportar():
     """Función principal de entrenamiento y exportación."""
 

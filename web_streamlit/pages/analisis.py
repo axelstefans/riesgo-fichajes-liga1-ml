@@ -1,85 +1,73 @@
-# pages/analisis.py
+# web_streamlit/pages/analisis.py
 from __future__ import annotations
 
-import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 
-# Rutas por defecto
-COMPARISON_DIR = Path("reports/final_model_comparison")
+APP_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = APP_ROOT.parent
+ASSETS_DIR = APP_ROOT / "assets"
+COMPARISON_DIR = PROJECT_ROOT / "reports" / "final_model_comparison"
 RESUMEN_COMPARATIVO_CSV = COMPARISON_DIR / "resumen_comparativo.csv"
 RESUMEN_ULT_TEMP_CSV = COMPARISON_DIR / "resumen_ult_temporada.csv"
 
-MODEL_PATH = Path("assets/model_xgb.joblib")  # puedes cambiarlo si usas otro
-FEATURE_ORDER_PATH = Path("assets/model_feature_order.json")
-METADATA_PATH = Path("assets/metadata.json")
+for p in (PROJECT_ROOT, APP_ROOT):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+
+from utils.model_io import load_prediction_assets
 
 
 @st.cache_data(show_spinner=False)
 def _load_csv(path: Path) -> pd.DataFrame | None:
+    if not path.exists():
+        return None
     try:
-        if path.exists():
-            return pd.read_csv(path)
+        df = pd.read_csv(path, sep=";")
+        if df.shape[1] == 1:
+            df = pd.read_csv(path)
+        return df
     except Exception:
-        pass
-    return None
+        return None
 
 
 @st.cache_resource(show_spinner=False)
-def _load_model(path: Path):
+def _load_model_assets():
     try:
-        import joblib
-
-        if path.exists():
-            return joblib.load(path)
+        model, metadata, _ = load_prediction_assets(ASSETS_DIR)
+        return model, metadata
     except Exception:
-        return None
-    return None
-
-
-@st.cache_data(show_spinner=False)
-def _load_json(path: Path) -> dict | None:
-    try:
-        if path.exists():
-            return json.loads(path.read_text(encoding="utf-8"))
-    except Exception:
-        return None
-    return None
+        return None, {}
 
 
 def _best_model_by_f1(df_resumen: pd.DataFrame) -> str | None:
     if df_resumen is None or df_resumen.empty:
         return None
-    if "F1_macro" not in df_resumen.columns or "Modelo" not in df_resumen.columns:
+    f1_col = "F1-Score" if "F1-Score" in df_resumen.columns else "F1_macro"
+    if f1_col not in df_resumen.columns or "Modelo" not in df_resumen.columns:
         return None
-    return df_resumen.sort_values("F1_macro", ascending=False).iloc[0]["Modelo"]
+    return str(df_resumen.sort_values(f1_col, ascending=False).iloc[0]["Modelo"])
 
 
 def _feature_importance_df(
-    model, feature_order: list[str] | None, top_k=15
+    model, feature_order: list[str] | None, top_k: int = 15
 ) -> pd.DataFrame | None:
     try:
         importances = getattr(model, "feature_importances_", None)
         if importances is None:
+            final_est = getattr(model, "steps", [[None, model]])[-1][1]
+            importances = getattr(final_est, "feature_importances_", None)
+        if importances is None:
             return None
+
         importances = np.asarray(importances).ravel()
-        if feature_order is None or len(feature_order) != len(importances):
-            # Intento de fallback si el modelo es un Pipeline simple
-            try:
-                # Extrae estimador final si es pipeline
-                final_est = getattr(model, "steps", [[None, model]])[-1][1]
-                importances = np.asarray(
-                    getattr(final_est, "feature_importances_", None)
-                ).ravel()
-                model = final_est
-            except Exception:
-                return None
         names = (
             feature_order
-            if feature_order is not None
+            if feature_order is not None and len(feature_order) == len(importances)
             else [f"f_{i}" for i in range(len(importances))]
         )
         df = pd.DataFrame({"Variable": names, "Importancia": importances})
@@ -89,7 +77,6 @@ def _feature_importance_df(
             .reset_index(drop=True)
         )
         df["Ranking"] = df.index + 1
-        # Reordenar columnas
         return df[["Ranking", "Variable", "Importancia"]]
     except Exception:
         return None
@@ -98,50 +85,51 @@ def _feature_importance_df(
 def render():
     st.title("Análisis del modelo")
     st.caption(
-        "Panel dinámico: se alimenta de los artefactos más recientes del entrenamiento."
+        "Panel dinámico alimentado desde los artefactos de producción y reportes de validación."
     )
     st.markdown("---")
 
-    # Cargar artefactos
     df_resumen = _load_csv(RESUMEN_COMPARATIVO_CSV)
     df_ult = _load_csv(RESUMEN_ULT_TEMP_CSV)
-    model = _load_model(MODEL_PATH)
-    feature_order = _load_json(FEATURE_ORDER_PATH)
-    meta = _load_json(METADATA_PATH) or {}
+    model, meta = _load_model_assets()
+    feature_order = meta.get("features_list") if isinstance(meta, dict) else None
 
-    # Bloque de estado de artefactos
     with st.expander("Estado de artefactos", expanded=False):
         cols = st.columns(4)
         cols[0].write("**resumen_comparativo.csv**")
-        cols[0].success("✓ Encontrado") if df_resumen is not None else cols[0].warning(
-            "No encontrado"
-        )
+        if df_resumen is not None:
+            cols[0].success("Encontrado")
+        else:
+            cols[0].warning("No encontrado")
 
         cols[1].write("**resumen_ult_temporada.csv**")
-        cols[1].success("✓ Encontrado") if df_ult is not None else cols[1].warning(
-            "No encontrado"
-        )
+        if df_ult is not None:
+            cols[1].success("Encontrado")
+        else:
+            cols[1].warning("No encontrado")
 
-        cols[2].write("**Modelo**")
-        cols[2].success("✓ Cargado") if model is not None else cols[2].warning(
-            "No cargado"
-        )
+        cols[2].write("**Modelo de producción**")
+        if model is not None:
+            cols[2].success("Cargado")
+        else:
+            cols[2].warning("No cargado")
 
-        cols[3].write("**feature_order.json**")
-        cols[3].success("✓ Encontrado") if feature_order is not None else cols[
-            3
-        ].warning("No encontrado")
+        cols[3].write("**Metadatos y features**")
+        if feature_order:
+            cols[3].success(f"{len(feature_order)} features")
+        else:
+            cols[3].warning("No encontrado")
 
-    # Info general del modelo
     st.subheader("Información")
     info_cols = st.columns(3)
-    algo_name = type(model).__name__ if model is not None else "—"
+    algo_name = meta.get("model_name") or (
+        type(model).__name__ if model is not None else "—"
+    )
+    threshold = meta.get("decision_threshold")
     info_cols[0].metric("Algoritmo", algo_name)
     info_cols[1].metric(
-        "Umbral (metadata)",
-        f"{meta.get('threshold', 0.50):.2f}"
-        if isinstance(meta.get("threshold", None), (int, float))
-        else "—",
+        "Umbral de decisión",
+        f"{threshold:.2f}" if isinstance(threshold, (int, float)) else "—",
     )
     info_cols[2].metric(
         "Artefactos",
@@ -152,61 +140,47 @@ def render():
 
     st.markdown("---")
 
-    # Métricas comparativas (promedio walk-forward)
-    st.subheader("Comparativo por modelo (promedio Walk-Forward)")
+    st.subheader("Comparativo por modelo (Walk-Forward CV)")
     if df_resumen is None or df_resumen.empty:
         st.info(
             "No se encontró `resumen_comparativo.csv`. Ejecuta el script de entrenamiento comparativo para generarlo."
         )
     else:
-        # Ordenar por F1 desc y mostrar
         show_cols = [
             "Modelo",
             "Accuracy",
-            "Precision_macro",
-            "Recall_macro",
-            "F1_macro",
-            "ROC_AUC_macro",
-            "Balanced_Acc",
+            "Precision",
+            "Recall",
+            "F1-Score",
+            "AUC-ROC",
+            "F1-Score_std",
+            "AUC-ROC_std",
         ]
         disp = df_resumen.copy()
         disponibles = [c for c in show_cols if c in disp.columns]
-        disp = disp[disponibles].sort_values("F1_macro", ascending=False)
-        st.dataframe(disp, use_container_width=True)
+        sort_col = "F1-Score" if "F1-Score" in disponibles else disponibles[-1]
+        disp = disp[disponibles].sort_values(sort_col, ascending=False)
+        st.dataframe(disp, width="stretch")
 
-        # Mejor modelo por F1
         best = _best_model_by_f1(df_resumen)
         if best is not None:
             st.success(f"Mejor modelo (promedio F1): **{best}**")
 
     st.markdown("---")
 
-    # Desempeño en la última temporada (del mejor modelo)
-    st.subheader("Rendimiento en la última temporada")
+    st.subheader("Rendimiento en la última temporada (hold-out)")
     if df_ult is None or df_ult.empty:
         st.info("No se encontró `resumen_ult_temporada.csv`.")
     else:
-        if df_resumen is not None and not df_resumen.empty:
-            best = _best_model_by_f1(df_resumen)
-            df_show = df_ult.copy()
-            if best is not None and "Modelo" in df_show.columns:
-                df_show = df_show[df_show["Modelo"] == best]
-                if df_show.empty:
-                    df_show = df_ult.copy()  # fallback: mostrar todo
-            st.dataframe(
-                df_show.sort_values("F1_macro", ascending=False),
-                use_container_width=True,
-            )
-        else:
-            st.dataframe(
-                df_ult.sort_values("F1_macro", ascending=False),
-                use_container_width=True,
-            )
+        sort_col = "F1-Score" if "F1-Score" in df_ult.columns else df_ult.columns[0]
+        st.dataframe(
+            df_ult.sort_values(sort_col, ascending=False),
+            width="stretch",
+        )
 
     st.markdown("---")
 
-    # Importancia de variables (si el modelo lo soporta)
-    st.subheader("Importancia de variables (si está disponible)")
+    st.subheader("Importancia de variables")
     if model is None:
         st.info("Modelo no cargado; no se puede calcular importancia.")
     else:
@@ -216,11 +190,10 @@ def render():
                 "El modelo no expone `feature_importances_` o el orden de features no coincide."
             )
         else:
-            st.dataframe(feat_imp, use_container_width=True)
+            st.dataframe(feat_imp, width="stretch")
 
     st.markdown("---")
 
-    # Descargas rápidas
     st.subheader("Descargas")
     c1, c2 = st.columns(2)
     if df_resumen is not None:
@@ -242,10 +215,3 @@ def render():
         )
     else:
         c2.button("Descargar resumen_ult_temporada.csv", disabled=True)
-
-    # Nota de límites (sin confusión ni SHAP global porque dependen del set de test/datos)
-    with st.expander("Notas y límites", expanded=False):
-        st.write(
-            "- Este panel no fija métricas: **refleja los CSV generados por tu último entrenamiento**.\n"
-            "- La matriz de confusión y SHAP global requieren datos de test; no se generan aquí para evitar desalineaciones."
-        )

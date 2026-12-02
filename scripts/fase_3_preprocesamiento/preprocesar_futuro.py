@@ -5,7 +5,8 @@ import sys
 import pandas as pd
 
 # Ajuste de rutas
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from config import Config
 
 from core.constants import COLUMNAS_A_ELIMINAR
@@ -48,6 +49,9 @@ def main():
     input_path = os.path.join(
         Config.DIR_SALIDA_BRUTOS, "rendimiento_posterior_bruto.csv"
     )
+    if not os.path.exists(input_path):
+        input_path = os.path.join("datos_salida", "rendimiento_posterior_bruto.csv")
+
     output_path = os.path.join(
         Config.DIR_SALIDA_PROCESADOS, "rendimiento_posterior_preprocesado.csv"
     )

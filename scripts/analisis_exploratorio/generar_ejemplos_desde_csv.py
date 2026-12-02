@@ -25,9 +25,7 @@ ARCHIVO_ENTRADA = Path(Config.DIR_ENTRADA) / "jugadores_para_ejemplos.csv"
 ASSETS_DIR = Path("web_streamlit/assets")
 OUTPUT_JSON = ASSETS_DIR / "jugadores_ejemplo.json"
 
-# =============================================================================
 # FUNCIONES DE SCRAPING (AUTOCONTENIDAS)
-# =============================================================================
 
 
 def _get_data_point_tm(soup, label_text: str) -> str | None:
@@ -77,9 +75,7 @@ def _obtener_datos_tm_simplificado(tm_player_id: str) -> dict | None:
         return None
 
 
-# =============================================================================
 # AGREGACIÓN
-# =============================================================================
 
 
 def agregar_stats_por_ejemplo(df: pd.DataFrame) -> pd.DataFrame:
@@ -152,9 +148,7 @@ def agregar_stats_por_ejemplo(df: pd.DataFrame) -> pd.DataFrame:
     return df_agregado
 
 
-# =============================================================================
 # ORQUESTADOR PRINCIPAL (SIN CACHÉ)
-# =============================================================================
 
 
 def generar_json_ejemplos():

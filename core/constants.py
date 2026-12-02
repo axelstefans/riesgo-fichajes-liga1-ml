@@ -22,7 +22,16 @@ POS_MAP: dict[str, str] = {
     "Mediapunta": "Delantero",
     "Segundo delantero": "Delantero",
     "Delantero centro": "Delantero",
+    # Porteros (Excluidos de modelos de campo)
+    "Portero": "Portero",
+    "Arquero": "Portero",
+    "Guardameta": "Portero",
+    "Goalkeeper": "Portero",
+    "GK": "Portero",
 }
+
+POSICIONES_OUTFIELD_VALIDAS: list[str] = ["Delantero", "Mediocampista", "Defensa"]
+POSICIONES_EXCLUIDAS_MODELO: list[str] = ["Portero"]
 
 # ========== FEATURE ENGINEERING COLUMNS ==========
 COLUMNAS_NUMERICAS_ORIGINALES: list[str] = [

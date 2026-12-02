@@ -6,7 +6,8 @@ import sys
 import numpy as np
 import pandas as pd
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from config import Config
 
 try:
@@ -24,7 +25,7 @@ logger = logging.getLogger(__name__)
 # --- CONFIGURACIÓN DEL JUEZ ---
 MIN_MINUTOS_JUGADOS = 450
 PERCENTIL_RIESGO = 0.40
-TEMPORADA_INICIAL_MINIMA = "2018_2019"  # ✅ NUEVO: Excluir 2017_2018
+TEMPORADA_INICIAL_MINIMA = "2018_2019"  # Excluir 2017_2018
 
 
 def reconstruir_posicion(row):
@@ -32,6 +33,14 @@ def reconstruir_posicion(row):
         return "Delantero"
     elif row.get("pos_Mediocampista") == 1:
         return "Mediocampista"
+    elif "posicion" in row and str(row.get("posicion")).lower() in [
+        "portero",
+        "arquero",
+        "guardameta",
+        "goalkeeper",
+        "gk",
+    ]:
+        return "Portero"
     return "Defensa"
 
 
@@ -102,7 +111,7 @@ def main():
     )
     logger.info(f"🔗 Registros unidos: {len(df_merged)}")
 
-    # ✅ NUEVO: Filtrar temporadas con datos insuficientes
+    # Filtrar temporadas con datos insuficientes
     registros_antes = len(df_merged)
     df_merged = df_merged[df_merged["season"] >= TEMPORADA_INICIAL_MINIMA].copy()
     registros_despues = len(df_merged)
@@ -113,7 +122,7 @@ def main():
     )
     logger.info(f"✅ Registros restantes: {registros_despues}")
 
-    # ✅ Ordenar temporalmente
+    # Ordenar temporalmente
     orden_temporal = [
         "2018_2019",
         "2019_2020",
@@ -131,6 +140,17 @@ def main():
 
     # 4. ETIQUETADO
     df_merged["posicion_grupo"] = df_merged.apply(reconstruir_posicion, axis=1)
+
+    # Excluir explícitamente porteros del modelado de campo
+    mask_portero = df_merged["posicion_grupo"] == "Portero"
+    if "posicion" in df_merged.columns:
+        mask_portero = mask_portero | df_merged["posicion"].astype(str).str.lower().str.contains(
+            "portero|arquero|guardameta|goalkeeper|gk", na=False
+        )
+    if mask_portero.any():
+        logger.info(f"⚠️ Se excluyen {mask_portero.sum()} registros de Portero del entrenamiento.")
+        df_merged = df_merged[~mask_portero].copy().reset_index(drop=True)
+
     df_merged["riesgo_fichaje"] = np.nan
     df_merged["score_futuro"] = 0.0
 
@@ -171,7 +191,7 @@ def main():
 
             df_merged.loc[subset.index, "score_futuro"] = scores
 
-        # ✅ Expanding window por posición
+        # Expanding window por posición
         logger.info("⏳ Calculando umbrales históricos (expanding window)...")
 
         for pos in ["Defensa", "Mediocampista", "Delantero"]:

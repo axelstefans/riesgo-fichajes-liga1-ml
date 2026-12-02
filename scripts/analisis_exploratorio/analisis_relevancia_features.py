@@ -21,9 +21,7 @@ EXCLUDE_COLS = {
     "posicion_grupo",
 }
 
-# =============================================================================
 # 1. FEATURE IMPORTANCE DEL MODELO
-# =============================================================================
 
 
 def analizar_feature_importance(model, feature_names, threshold=0.005):
@@ -93,9 +91,7 @@ def analizar_feature_importance(model, feature_names, threshold=0.005):
     }
 
 
-# =============================================================================
 # 2. VARIANZA CASI CERO
-# =============================================================================
 
 
 def analizar_varianza_baja(df, feature_names, threshold=0.01):
@@ -146,9 +142,7 @@ def analizar_varianza_baja(df, feature_names, threshold=0.01):
     }
 
 
-# =============================================================================
 # 3. CORRELACIÓN ALTA (REDUNDANCIA)
-# =============================================================================
 
 
 def analizar_correlacion_alta(df, feature_names, threshold=0.90):
@@ -217,9 +211,7 @@ def analizar_correlacion_alta(df, feature_names, threshold=0.90):
     }
 
 
-# =============================================================================
 # 4. FEATURES SPARSE (MAYORMENTE CEROS)
-# =============================================================================
 
 
 def analizar_features_sparse(df, feature_names, threshold=0.90):
@@ -275,9 +267,7 @@ def analizar_features_sparse(df, feature_names, threshold=0.90):
     }
 
 
-# =============================================================================
 # 5. RESUMEN Y RECOMENDACIONES
-# =============================================================================
 
 
 def generar_recomendaciones(results_dict):
@@ -368,9 +358,7 @@ def generar_recomendaciones(results_dict):
     }
 
 
-# =============================================================================
 # 6. VISUALIZACIONES
-# =============================================================================
 
 
 def generar_visualizaciones(results_dict, output_dir):
@@ -499,9 +487,7 @@ def generar_visualizaciones(results_dict, output_dir):
     logger.info(f"\n✅ Todas las visualizaciones guardadas en: {output_dir}")
 
 
-# =============================================================================
 # ORQUESTADOR PRINCIPAL
-# =============================================================================
 
 
 def main():

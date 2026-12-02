@@ -1,32 +1,72 @@
 # utils/llm_analysis.py
 import logging
 import os
+from typing import Any
 
 from groq import Groq
 
 logger = logging.getLogger(__name__)
 
-# --- CONFIGURACIÓN GROQ ---
-# La API Key se lee de la variable de entorno GROQ_API_KEY.
-# Ver .env.example en la raíz del proyecto para instrucciones.
-GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
-
-# 2. Selección del Modelo
-# Recomendado: "llama3-70b-8192" (Muy inteligente y rápido)
-# Opción B: "llama3-8b-8192" (Extremadamente rápido, menos razonamiento)
-# Opción C: "mixtral-8x7b-32768" (Excelente balance)
+# Selección del Modelo
 MODEL_NAME = "llama-3.3-70b-versatile"
 
 
+def _obtener_groq_api_key() -> str | None:
+    """
+    Recupera la API Key de Groq desde el entorno o desde Streamlit secrets.
+    Retorna None si no está configurada o si es una cadena vacía.
+    """
+    # 1. Variables de entorno directas
+    api_key = os.environ.get("GROQ_API_KEY")
+    if api_key and api_key.strip():
+        return api_key.strip()
+
+    # 2. Streamlit secrets (soporta secrets planos o anidados bajo [groq])
+    try:
+        import streamlit as st
+
+        if hasattr(st, "secrets"):
+            if "GROQ_API_KEY" in st.secrets and str(st.secrets["GROQ_API_KEY"]).strip():
+                return str(st.secrets["GROQ_API_KEY"]).strip()
+            if (
+                "groq" in st.secrets
+                and isinstance(st.secrets["groq"], dict)
+                and "api_key" in st.secrets["groq"]
+            ):
+                candidate = str(st.secrets["groq"]["api_key"]).strip()
+                if candidate:
+                    return candidate
+    except Exception:
+        pass
+
+    return None
+
+
 def generar_analisis_ia(
-    nombre, posicion, edad, riesgo_etiqueta, probabilidad, factores_clave
-):
+    nombre: str,
+    posicion: str,
+    edad: Any,
+    riesgo_etiqueta: str,
+    probabilidad: float,
+    factores_clave: list[dict[str, Any]],
+) -> str:
     """
     Genera un análisis narrativo utilizando la API ultra-rápida de Groq.
+    Si la API Key no está configurada, retorna un mensaje explicativo sin levantar errores.
     """
+    api_key = _obtener_groq_api_key()
+    if not api_key:
+        logger.info(
+            "GROQ_API_KEY no configurada en entorno ni secrets. Omitiendo generación LLM."
+        )
+        return (
+            "El informe técnico narrativo con IA no está disponible en este momento "
+            "(GROQ_API_KEY no detectada en las variables de entorno ni en Streamlit secrets)."
+        )
+
     try:
-        # --- 1. INICIALIZAR CLIENTE ---
-        client = Groq(api_key=GROQ_API_KEY)
+        # --- 1. INICIALIZAR CLIENTE CON LA KEY DETECTADA ---
+        client = Groq(api_key=api_key)
 
         # --- 2. PREPARACIÓN DE DATOS ---
         lista_factores_texto = ""
@@ -74,8 +114,11 @@ def generar_analisis_ia(
         )
 
         # Retornar el contenido
-        return chat_completion.choices[0].message.content
+        return (
+            chat_completion.choices[0].message.content
+            or "No se pudo generar el texto de respuesta."
+        )
 
     except Exception as e:
-        logger.error(f"Error Groq API: {e}")
-        return f"El análisis narrativo no está disponible. (Error técnico: {e!s})"
+        logger.warning(f"Aviso en Groq API: {e}")
+        return f"El análisis narrativo no está disponible temporalmente. (Detalle técnico: {e!s})"

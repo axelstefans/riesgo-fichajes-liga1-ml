@@ -77,9 +77,7 @@ def seleccionar_features_finales(df: pd.DataFrame) -> pd.DataFrame:
     return df_final
 
 
-# =============================================================================
 # FUNCIÓN ORQUESTADORA PRINCIPAL
-# =============================================================================
 
 
 def featurize_single_player(raw_data: dict) -> pd.DataFrame:

@@ -254,3 +254,46 @@ def test_es_club_grande_and_origen_extranjero():
     # 2. proviene_liga_extranjera (Boca=1, UTC (in Liga 1)=0, Danubio=1, None=1)
     expected_extranjera = pd.Series([1, 0, 1, 1], name="proviene_liga_extranjera")
     assert_series_equal(df_context["proviene_liga_extranjera"], expected_extranjera, check_dtype=False)
+
+
+def test_goalkeeper_mapping_and_exclusion():
+    """
+    Validates:
+    1. POS_MAP correctly maps goalkeeper position strings to 'Portero'.
+    2. POSICIONES_EXCLUIDAS_MODELO contains 'Portero'.
+    3. limpiar_filas removes goalkeepers from the processing pipeline.
+    4. crear_features_contextuales does not produce a pos_Portero column.
+    """
+    from core.constants import POS_MAP, POSICIONES_EXCLUIDAS_MODELO
+    from scripts.fase_3_preprocesamiento.pipeline_preprocesamiento import limpiar_filas
+    from scripts.fase_4_etiquetado.generar_dataset_training import reconstruir_posicion
+
+    # 1. POS_MAP mapping
+    for gk_name in ["Portero", "Arquero", "Guardameta", "Goalkeeper", "GK"]:
+        assert POS_MAP[gk_name] == "Portero"
+    assert "Portero" in POSICIONES_EXCLUIDAS_MODELO
+
+    # 2. limpiar_filas filtering
+    mock_df = pd.DataFrame(
+        [
+            {"posicion": "Delantero centro", "minutesPlayed": 900, "totalShots": 10, "totalPasses": 100, "tackles": 5, "goals": 2},
+            {"posicion": "Portero", "minutesPlayed": 900, "totalShots": 0, "totalPasses": 150, "tackles": 1, "goals": 0},
+            {"posicion": "Arquero", "minutesPlayed": 1200, "totalShots": 0, "totalPasses": 200, "tackles": 0, "goals": 0},
+        ]
+    )
+    df_clean = limpiar_filas(mock_df, minutos_threshold=0)
+    assert len(df_clean) == 1
+    assert df_clean.iloc[0]["posicion"] == "Delantero centro"
+
+    # 3. crear_features_contextuales drops pos_Portero
+    mock_ctx = pd.DataFrame(
+        [
+            {"posicion": "Portero", "nacionalidad_str": "Perú", "club_origen": "Alianza", "club_destino": "Cienciano"}
+        ]
+    )
+    df_ctx = crear_features_contextuales(mock_ctx)
+    assert "pos_Portero" not in df_ctx.columns
+
+    # 4. reconstruir_posicion identifies goalkeeper
+    row_gk = {"posicion": "Portero", "pos_Delantero": 0, "pos_Mediocampista": 0}
+    assert reconstruir_posicion(row_gk) == "Portero"

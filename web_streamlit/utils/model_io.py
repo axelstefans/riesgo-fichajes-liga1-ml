@@ -3,10 +3,17 @@
 import json
 import logging
 from pathlib import Path
+import sys
 
 import joblib
 import numpy as np
 import pandas as pd
+
+ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from core.validation import validate_features_dataframe
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +124,9 @@ def predict_proba_safe(model, X: pd.DataFrame) -> float:
             f"pero se recibieron {X.shape[1]} features\n"
             f"   Features recibidas: {list(X.columns)}"
         )
+
+    # Validación exhaustiva de schema, tipos y rangos en runtime
+    validate_features_dataframe(X)
 
     try:
         # RandomForest siempre tiene predict_proba

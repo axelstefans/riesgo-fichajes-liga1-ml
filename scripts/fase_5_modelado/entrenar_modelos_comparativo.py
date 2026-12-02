@@ -56,7 +56,7 @@ ch = logging.StreamHandler()
 ch.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
 logger.addHandler(ch)
 
-# ✅ LIMPIO: Solo columnas auxiliares y target
+# Solo columnas auxiliares y target
 EXCLUDE_COLS_BASE = {"tm_id", "ss_id", "nombre_jugador", "season", "riesgo_fichaje"}
 
 
@@ -71,11 +71,11 @@ def seleccionar_features(df: pd.DataFrame, target: str) -> list[str]:
     logger.info(f"📋 Features seleccionadas: {len(feats)}")
     logger.info(f"   Excluidas: {sorted(excluir & set(df.columns))}")
 
-    # ✅ Validación: target no debe estar en features
+    # Validación: target no debe estar en features
     if target in feats:
         raise ValueError(f"⚠️ ALERTA: '{target}' está en las features (TARGET LEAKAGE)")
 
-    # ✅ Validación: dummies de posición
+    # Validación: dummies de posición
     if "pos_Delantero" not in feats or "pos_Mediocampista" not in feats:
         logger.warning("⚠️ Dummies de posición NO encontradas en features")
     else:
@@ -83,7 +83,7 @@ def seleccionar_features(df: pd.DataFrame, target: str) -> list[str]:
             "✅ Dummies de posición presentes: pos_Delantero, pos_Mediocampista"
         )
 
-    # ✅ Validación: número esperado de features
+    # Validación: número esperado de features
     if len(feats) != 31:
         logger.warning(f"⚠️ Se esperaban 31 features, se encontraron {len(feats)}")
     else:
@@ -494,7 +494,7 @@ def evaluar_modelo_walkforward(
 
         modelo_fold = copy.deepcopy(modelo)
 
-        # ✅ CORREGIDO: Manejo de scale_pos_weight para XGBoost (con/sin pipeline)
+        # Manejo de scale_pos_weight para XGBoost (con/sin pipeline)
         if modelo_nombre == "XGBoost":
             neg, pos = (y_train == 0).sum(), (y_train == 1).sum()
             spw = (neg / pos) if pos > 0 else 1.0

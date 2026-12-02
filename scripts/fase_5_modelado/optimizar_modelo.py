@@ -16,9 +16,7 @@ from sklearn.metrics import f1_score, make_scorer
 from sklearn.model_selection import GridSearchCV
 from xgboost import XGBClassifier
 
-# =========================
 # CONFIGURACIÓN GLOBAL
-# =========================
 SEED = 42
 np.random.seed(SEED)
 
@@ -31,9 +29,7 @@ logger.addHandler(ch)
 EXCLUDE_COLS_BASE = {"tm_id", "ss_id", "nombre_jugador", "season", "riesgo_fichaje"}
 
 
-# =========================
 # SELECCIÓN DE FEATURES
-# =========================
 def seleccionar_features(df: pd.DataFrame, target: str) -> list[str]:
     """Selecciona features (consistente con entrenar_modelos_comparativo.py)."""
     excluir = set(EXCLUDE_COLS_BASE) | {target}
@@ -50,7 +46,7 @@ def seleccionar_features(df: pd.DataFrame, target: str) -> list[str]:
     else:
         logger.info("✅ Dummies de posición presentes")
 
-    # ✅ Validación de número de features
+    # Validación de número de features
     if len(feats) != 31:
         logger.warning(f"⚠️ Se esperaban 31 features, encontradas {len(feats)}")
     else:
@@ -59,9 +55,7 @@ def seleccionar_features(df: pd.DataFrame, target: str) -> list[str]:
     return feats
 
 
-# =========================
 # CV WALK-FORWARD TEMPORAL
-# =========================
 def construir_folds_temporales(
     temporadas_ordenadas: list[str],
 ) -> list[tuple[list[str], str]]:
@@ -83,7 +77,7 @@ def crear_splits_indices_manual(df_train: pd.DataFrame, temporadas_folds: list) 
     logger.info("🛡️ Creando splits Walk-Forward...")
     splits_indices = []
 
-    # ✅ NO hacemos reset_index aquí (ya viene reseteado de main)
+    # NO hacemos reset_index aquí (ya viene reseteado de main)
 
     for train_seasons, val_season in temporadas_folds:
         train_indices = df_train[df_train["season"].isin(train_seasons)].index.tolist()
@@ -102,9 +96,7 @@ def crear_splits_indices_manual(df_train: pd.DataFrame, temporadas_folds: list) 
     return splits_indices
 
 
-# =========================
 # MODELOS Y PARRILLAS REALISTAS
-# =========================
 def get_modelo_y_params(modelo_nombre: str, y_train=None):
     """
     Retorna modelo base y parrilla de hiperparámetros para GridSearchCV.
@@ -119,7 +111,7 @@ def get_modelo_y_params(modelo_nombre: str, y_train=None):
             verbose=-1,
             n_jobs=-1,
         )
-        # ✅ Parrilla PEQUEÑA centrada en tu baseline (400, 0.03, etc.)
+        # Parrilla PEQUEÑA centrada en tu baseline (400, 0.03, etc.)
         param_grid = {
             "n_estimators": [300, 400, 500],  # 3 valores
             "learning_rate": [0.02, 0.03, 0.05],  # 3 valores
@@ -136,7 +128,7 @@ def get_modelo_y_params(modelo_nombre: str, y_train=None):
         # Con 5 folds: 8,640 fits (~30-40 min)
 
     elif modelo_nombre.lower() == "xgboost":
-        # ✅ Calcular scale_pos_weight una vez con todo y_train
+        # Calcular scale_pos_weight una vez con todo y_train
         if y_train is not None:
             neg, pos = (y_train == 0).sum(), (y_train == 1).sum()
             spw = (neg / pos) if pos > 0 else 1.0
@@ -147,11 +139,11 @@ def get_modelo_y_params(modelo_nombre: str, y_train=None):
         modelo = XGBClassifier(
             objective="binary:logistic",
             eval_metric="logloss",
-            scale_pos_weight=spw,  # ✅ Fijado aquí
+            scale_pos_weight=spw,  # Fijado aquí
             random_state=SEED,
             n_jobs=-1,
         )
-        # ✅ Parrilla PEQUEÑA centrada en tu baseline
+        # Parrilla PEQUEÑA centrada en tu baseline
         param_grid = {
             "n_estimators": [300, 400, 500],  # 3 valores
             "learning_rate": [0.03, 0.05, 0.07],  # 3 valores
@@ -170,7 +162,7 @@ def get_modelo_y_params(modelo_nombre: str, y_train=None):
         modelo = RandomForestClassifier(
             random_state=SEED, n_jobs=-1, class_weight="balanced"
         )
-        # ✅ Parrilla PEQUEÑA centrada en tu baseline
+        # Parrilla PEQUEÑA centrada en tu baseline
         param_grid = {
             "n_estimators": [300, 400, 500, 600],  # 4 valores
             "max_depth": [10, 12, 15],  # 3 valores
@@ -195,9 +187,7 @@ def contar_combinaciones(param_grid: dict) -> int:
     return total
 
 
-# =========================
 # EVALUACIÓN EN TEST HOLD-OUT
-# =========================
 def evaluar_en_test_holdout(modelo_entrenado, df_test, feats, target):
     """Evalúa el mejor modelo en test hold-out."""
     X_test = df_test[feats]
@@ -209,9 +199,7 @@ def evaluar_en_test_holdout(modelo_entrenado, df_test, feats, target):
     return f1_test
 
 
-# =========================
 # MAIN
-# =========================
 def main():
     parser = argparse.ArgumentParser(
         description="Optimización con GridSearchCV + Walk-Forward CV."
@@ -249,7 +237,7 @@ def main():
     df_train_cv = df[df["season"] != last_season].copy()
     df_test = df[df["season"] == last_season].copy()
 
-    # ✅ CRÍTICO: Resetear índices ANTES de crear X_train
+    # Resetear índices ANTES de crear X_train
     df_train_cv = df_train_cv.reset_index(drop=True)
 
     logger.info(f"🎯 Test Hold-out: {last_season} ({len(df_test)} registros)")

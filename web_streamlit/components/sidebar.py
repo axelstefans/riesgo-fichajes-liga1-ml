@@ -11,7 +11,6 @@ def render_sidebar() -> str:
         st.caption("Seleccione el modo de análisis")
         st.divider()
 
-        # ✅ CORREGIDO: Solo Inicio y Evaluación Individual
         opciones = [
             "Inicio",
             "Evaluación Individual",

@@ -4,12 +4,24 @@ from pathlib import Path
 
 import pandas as pd
 
-# Ensure project root is in sys.path
-sys.path.append(str(Path(__file__).resolve().parent.parent.parent))
+# Ensure project root and scripts are in sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from config import Config
 
-from core.constants import COLUMNAS_A_ELIMINAR, FEATURES_BAJA_RELEVANCIA
+from core.constants import (
+    COLUMNAS_A_ELIMINAR,
+    COLUMNAS_COMPLEJAS_INCOMPATIBLES,
+    COLUMNAS_CONTEXTUALES_ORIGINALES,
+    COLUMNAS_ENGINEERED_REDUNDANTES,
+    COLUMNAS_NUMERICAS_ORIGINALES,
+    FEATURES_BAJA_RELEVANCIA,
+    FEATURES_MULTICOLINEALES,
+    POS_MAP,
+    POSICIONES_EXCLUIDAS_MODELO,
+)
+from core.features import crear_features_contextuales, crear_features_numericas
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -152,6 +164,19 @@ def limpiar_filas(df: pd.DataFrame, minutos_threshold: int = 450) -> pd.DataFram
     df_limpio = df.dropna(subset=["minutesPlayed"]).copy()
     eliminados_nulos = registros_iniciales - len(df_limpio)
     logger.info(f"  - Se eliminaron {eliminados_nulos} filas con 'minutesPlayed' nulo.")
+
+    # Exclusión explícita de Porteros (modelo exclusivo para jugadores de campo)
+    registros_antes_gk = len(df_limpio)
+    if "posicion" in df_limpio.columns:
+        pos_norm = df_limpio["posicion"].map(POS_MAP).fillna(df_limpio["posicion"])
+        es_portero = pos_norm.isin(POSICIONES_EXCLUIDAS_MODELO) | df_limpio[
+            "posicion"
+        ].astype(str).str.lower().str.contains("portero|arquero|guardameta|goalkeeper|gk", na=False)
+        df_limpio = df_limpio[~es_portero].copy()
+        eliminados_gk = registros_antes_gk - len(df_limpio)
+        logger.info(
+            f"  - Se eliminaron {eliminados_gk} porteros (excluidos del modelo de jugadores de campo)."
+        )
 
     registros_antes = len(df_limpio)
     filtro_problematicos = (

@@ -11,8 +11,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-# Ensure project root is in sys.path
-sys.path.append(str(Path(__file__).resolve().parent.parent))
+# Ensure project root and scripts directories are in sys.path
+ROOT_DIR = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = ROOT_DIR / "scripts"
+for p in [ROOT_DIR, SCRIPTS_DIR]:
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+
 from config import Config
 
 from core.constants import POS_MAP
@@ -124,6 +129,8 @@ def crear_features_contextuales(df: pd.DataFrame) -> pd.DataFrame:
             df_context[pos] = 0
     if "pos_Defensa" in df_context.columns:
         df_context = df_context.drop(columns=["pos_Defensa"])
+    if "pos_Portero" in df_context.columns:
+        df_context = df_context.drop(columns=["pos_Portero"])
 
     # Dummies Nacionalidad
     nacionalidades_validas = ["Perú", "Argentina", "Colombia", "Uruguay"]

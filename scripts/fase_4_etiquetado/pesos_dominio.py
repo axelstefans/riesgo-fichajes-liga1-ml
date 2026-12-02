@@ -11,8 +11,8 @@ PESOS_BASE = {
     "accurateCrosses_p90": 1.0,
     "accurateLongBalls_p90": 0.8,
     "accuratePassesPercentage": 1.0,
-    # Conversión (REDUCIDO) ✅
-    "goalConversionPercentage": 0.8,  # ✅ Reducido de 1.5 a 0.8
+    # Conversión
+    "goalConversionPercentage": 0.8,  # Reducido de 1.5 a 0.8
     "penaltyConversionPercentage": 0.5,
     # Defensivos
     "aerialDuelsWon_p90": 1.2,
@@ -20,11 +20,11 @@ PESOS_BASE = {
     # Otros
     "wasFouled_p90": 0.5,
     "minutesPlayed": 1.0,
-    # Negativos (AJUSTADOS) ✅
+    # Negativos
     "shotsOffTarget_p90": -0.8,
     "offsides_p90": -1.0,
     "dribbledPast_p90": -1.0,
-    "blockedShots_p90": 0.0,  # ✅ Cambiado de -0.3 a 0.0
+    "blockedShots_p90": 0.0,  # Cambiado de -0.3 a 0.0
     "yellowCards_p90": -0.5,
     "fouls_p90": -0.8,
     # Contextuales
@@ -39,8 +39,8 @@ PESOS_BASE = {
     # Dummies
     "pos_Delantero": 0.0,
     "pos_Mediocampista": 0.0,
-    # Edad (CORREGIDO) ✅
-    "edad": -0.2,  # ✅ Cambiado de 0.0 a -0.2 (edad alta = ligero riesgo)
+    # Edad
+    "edad": -0.2,  # Cambiado de 0.0 a -0.2 (edad alta = ligero riesgo)
 }
 
 AJUSTES_DELANTERO = {

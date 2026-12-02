@@ -6,9 +6,7 @@ import numpy as np
 import pandas as pd
 import seaborn as sns
 
-# =====================================================
 # CONFIGURACIÓN
-# =====================================================
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -27,9 +25,7 @@ COLOR_BAJO_RIESGO = "#27AE60"
 COLOR_ALTO_RIESGO = "#E74C3C"
 COLORES_CLASES = [COLOR_BAJO_RIESGO, COLOR_ALTO_RIESGO]
 
-# =====================================================
 # FUNCIONES AUXILIARES
-# =====================================================
 
 
 def cargar_datos():
@@ -116,9 +112,7 @@ def generar_reporte_estadistico(df):
     logger.info(f"✅ Reporte guardado: {output_file}")
 
 
-# =====================================================
 # GRÁFICO 1: DISTRIBUCIÓN DEL TARGET
-# =====================================================
 
 
 def grafico_1_balance_clases(df):
@@ -182,9 +176,7 @@ def grafico_1_balance_clases(df):
     logger.info(f"✅ Gráfico guardado: {output_path}")
 
 
-# =====================================================
 # GRÁFICO 2: BOXPLOT fouls_p90
-# =====================================================
 
 
 def grafico_2_boxplot_fouls(df):
@@ -249,9 +241,7 @@ def grafico_2_boxplot_fouls(df):
     logger.info(f"✅ Gráfico guardado: {output_path}")
 
 
-# =====================================================
 # GRÁFICO 3: BARRAS AGRUPADAS contexto_equipo_top
-# =====================================================
 
 
 def grafico_3_barras_contexto(df):
@@ -332,9 +322,7 @@ def grafico_3_barras_contexto(df):
     logger.info(f"✅ Gráfico guardado: {output_path}")
 
 
-# =====================================================
 # GRÁFICO 4: HISTOGRAMA SUPERPUESTO minutesPlayed
-# =====================================================
 
 
 def grafico_4_histograma_minutos(df):
@@ -412,9 +400,7 @@ def grafico_4_histograma_minutos(df):
     logger.info(f"✅ Gráfico guardado: {output_path}")
 
 
-# =====================================================
 # GRÁFICO 5: BOXPLOT accurateCrosses_p90
-# =====================================================
 
 
 def grafico_5_boxplot_crosses(df):
@@ -479,9 +465,7 @@ def grafico_5_boxplot_crosses(df):
     logger.info(f"✅ Gráfico guardado: {output_path}")
 
 
-# =====================================================
 # GRÁFICO 6: MATRIZ DE CORRELACIÓN
-# =====================================================
 
 
 def grafico_6_matriz_correlacion(df):
@@ -548,9 +532,7 @@ def grafico_6_matriz_correlacion(df):
     logger.info(f"✅ Gráfico guardado: {output_path}")
 
 
-# =====================================================
 # FUNCIÓN PRINCIPAL
-# =====================================================
 
 
 def main():

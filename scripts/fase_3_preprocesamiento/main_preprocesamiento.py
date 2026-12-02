@@ -1,5 +1,11 @@
 import logging
+import sys
 from pathlib import Path
+
+# Ensure project root and scripts are in sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import pandas as pd
 import pipeline_preprocesamiento as pp

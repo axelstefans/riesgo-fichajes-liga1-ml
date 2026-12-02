@@ -15,9 +15,7 @@ print("=" * 80)
 print("📊 ANÁLISIS DE NACIONALIDADES")
 print("=" * 80)
 
-# ===============================================
 # 1. DATASET CRUDO (Antes del preprocesamiento)
-# ===============================================
 print("\n1️⃣ DATASET CRUDO (ORIGINAL):")
 print(f"   Total registros: {len(df_crudo)}")
 
@@ -34,9 +32,7 @@ if "nacionalidad_str" in df_crudo.columns:
 else:
     print("   ⚠️ Columna 'nacionalidad_str' no encontrada")
 
-# ===============================================
 # 2. DATASET FINAL (Después del preprocesamiento)
-# ===============================================
 print("\n" + "=" * 80)
 print("2️⃣ DATASET FINAL (PREPROCESADO):")
 print(f"   Total registros: {len(df_final)}")
@@ -65,9 +61,7 @@ if nac_cols:
 else:
     print("   ⚠️ No se encontraron columnas de nacionalidad con prefijo 'nac_'")
 
-# ===============================================
 # 3. COMPARACIÓN CRUDO vs FINAL
-# ===============================================
 print("\n" + "=" * 80)
 print("3️⃣ COMPARACIÓN CRUDO vs FINAL:")
 print("=" * 80)
@@ -99,9 +93,7 @@ if "nacionalidad_str" in df_crudo.columns and nac_cols:
             print(f"      Final:  {int(count_final):4d} ({pct_final:5.2f}%)")
             print(f"      Cambio: {diff:+4.0f} ({diff_pct:+5.1f}%)")
 
-# ===============================================
 # 4. VISUALIZACIÓN
-# ===============================================
 print("\n" + "=" * 80)
 print("4️⃣ GENERANDO VISUALIZACIONES...")
 print("=" * 80)
@@ -173,9 +165,7 @@ plt.close()
 
 print(f"✅ Visualización guardada: {output_path}")
 
-# ===============================================
 # 5. CONCLUSIONES
-# ===============================================
 print("\n" + "=" * 80)
 print("5️⃣ CONCLUSIONES:")
 print("=" * 80)

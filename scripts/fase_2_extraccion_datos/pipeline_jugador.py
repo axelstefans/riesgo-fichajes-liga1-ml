@@ -29,9 +29,7 @@ def _obtener_datos_transfermarkt(
         tm_target_club_api = Config.MAPEO_CLUBES.get(tm_target_club, tm_target_club)
         tm_headers = {"User-Agent": Config.USER_AGENT}
 
-        # ==========================
         # PERFIL DEL JUGADOR
-        # ==========================
         tm_player_url = f"{Config.TM_BASE_URL}/player/profil/spieler/{tm_player_id}"
         response_profile = requests.get(
             tm_player_url, headers=tm_headers, timeout=Config.REQUEST_TIMEOUT
@@ -76,9 +74,7 @@ def _obtener_datos_transfermarkt(
         if not player_position:
             raise ValueError("Campo 'Posición:' no encontrado.")
 
-        # ==========================
         # HISTORIAL DE TRANSFERENCIAS
-        # ==========================
         tm_transfer_api_url = (
             f"{Config.TM_BASE_URL}/ceapi/transferHistory/list/{tm_player_id}"
         )
@@ -146,9 +142,7 @@ def _obtener_datos_transfermarkt(
 
         signing_date_obj = target_transfer["date_dt"]
 
-        # ==========================
         # CÁLCULO DE LA EDAD
-        # ==========================
         # Si tenemos anio_fichaje, usamos una fecha de referencia en ese año
         if anio_fichaje:
             # Por ejemplo: 1 de julio del año de fichaje (aprox. inicio de temporada)

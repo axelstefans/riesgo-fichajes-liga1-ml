@@ -1,522 +1,319 @@
-# pages/lotes.py
+# web_streamlit/pages/lotes.py
 
 import io
-import json
+import logging
 from pathlib import Path
+import sys
 
 import numpy as np
 import pandas as pd
 import streamlit as st
-from joblib import load
 
-# =========================
-# Rutas a assets del modelo
-# =========================
-APP_ROOT = Path(__file__).resolve().parents[1]  # .../Web Streamlit
+# Asegurar sys.path con la raíz del proyecto
+APP_ROOT = Path(__file__).resolve().parents[1]  # web_streamlit
+PROJECT_ROOT = APP_ROOT.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from core.features import (
+    crear_features_contextuales,
+    crear_features_numericas,
+)
+from core.validation import EXPECTED_FEATURES_31, validate_features_dataframe
+from utils.model_io import clasificar_riesgo, load_prediction_assets
+
+logger = logging.getLogger(__name__)
+
 ASSETS_DIR = APP_ROOT / "assets"
+MIN_MINUTES = 450  # Umbral metodológico mínimo de rodaje representativo
 
-MODEL_JOBLIB_PATH = ASSETS_DIR / "model_xgb.joblib"
-FEATURE_ORDER_PATH = ASSETS_DIR / "model_feature_order.json"
-METADATA_PATH = ASSETS_DIR / "metadata.json"  # opcional
-
-
-# =========================
-# Parámetros de negocio
-# =========================
-MIN_MINUTES = 450  # Filtro para robustez (ruido por-90)
-
-
-# =========================
-# Utilidades numéricas
-# =========================
-def _safe_div(num, den, default=0.0):
-    try:
-        num = float(num)
-        den = float(den)
-        if den == 0:
-            return default
-        return num / den
-    except Exception:
-        return default
-
-
-def _per90(count, minutes):
-    return 90.0 * _safe_div(count, minutes, default=0.0)
-
-
-def _pct(part, total):
-    return 100.0 * _safe_div(part, total, default=0.0)
-
-
-# =========================
-# Carga de modelo y columnas
-# =========================
-@st.cache_resource(show_spinner=False)
-def _load_model_and_columns():
-    if not FEATURE_ORDER_PATH.exists():
-        st.error(f"No encuentro el orden de features: {FEATURE_ORDER_PATH}")
-        st.stop()
-
-    try:
-        feat_order = json.loads(FEATURE_ORDER_PATH.read_text(encoding="utf-8"))
-        if not isinstance(feat_order, list):
-            raise ValueError("model_feature_order.json debe ser una lista de columnas.")
-    except Exception as e:
-        st.error(f"Error leyendo model_feature_order.json: {e}")
-        st.stop()
-
-    threshold = 0.5
-    if METADATA_PATH.exists():
-        try:
-            meta = json.loads(METADATA_PATH.read_text(encoding="utf-8"))
-            threshold = float(meta.get("decision_threshold", threshold))
-        except Exception:
-            pass
-
-    if not MODEL_JOBLIB_PATH.exists():
-        st.error(f"No encuentro el modelo entrenado: {MODEL_JOBLIB_PATH}")
-        st.stop()
-
-    try:
-        model = load(MODEL_JOBLIB_PATH)
-    except Exception as e:
-        st.error(f"No pude cargar el modelo .joblib: {e}")
-        st.stop()
-
-    return model, feat_order, threshold
+# Mapeo de columnas de entrada del usuario (español / nombres comunes) a nombres canónicos
+COLUMN_RENAME_MAP = {
+    "minutos_jugados_total": "minutesPlayed",
+    "minutos": "minutesPlayed",
+    "minutos_jugados": "minutesPlayed",
+    "partidos_totales": "appearances",
+    "partidos": "appearances",
+    "presencias": "appearances",
+    "partidos_titular": "started",
+    "goles": "goals",
+    "asistencias": "assists",
+    "tiros_totales": "totalShots",
+    "tiros": "totalShots",
+    "tiros_puerta": "shotsOnTarget",
+    "tiros_al_arco": "shotsOnTarget",
+    "tiros_fuera": "shotsOffTarget",
+    "tiros_bloqueados": "blockedShots",
+    "pases_clave": "keyPasses",
+    "pases_totales": "totalPasses",
+    "pases_completados": "accuratePasses",
+    "pases_acertados": "accuratePasses",
+    "pases_ultimo_tercio": "accurateFinalThirdPasses",
+    "accurateFinalThirdPasses": "accurateFinalThirdPasses",
+    "centros_acertados": "accurateCrosses",
+    "accurate_crosses": "accurateCrosses",
+    "balones_largos_acertados": "accurateLongBalls",
+    "accurate_long_balls": "accurateLongBalls",
+    "despejes": "clearances",
+    "regates_exitosos": "successfulDribbles",
+    "duelos_aereos_ganados": "aerialDuelsWon",
+    "regateado": "dribbledPast",
+    "veces_regateado": "dribbledPast",
+    "faltas_cometidas": "fouls",
+    "faltas_recibidas": "wasFouled",
+    "was_fouled": "wasFouled",
+    "offsides": "offsides",
+    "fueras_de_juego": "offsides",
+    "tarjetas_amarillas": "yellowCards",
+    "penales_ejecutados": "penaltiesTaken",
+    "penaltiesTaken": "penaltiesTaken",
+    "goles_penal": "penaltyGoals",
+    "penaltyGoals": "penaltyGoals",
+    "nacionalidad": "nacionalidad_str",
+    "pais": "nacionalidad_str",
+}
 
 
-# =====================================
-# Derivación de features desde datos crudos
-# =====================================
-RAW_REQUIRED = [
-    # Identificación / contexto
-    "nombre_jugador",
-    "edad",
-    "posicion",
-    "nacionalidad",
-    # Minutos + presencias
-    "minutos_jugados_total",
-    "partidos_totales",
-    "partidos_titular",
-    # Ofensivo
-    "goles",
-    "asistencias",
-    "tiros_totales",
-    "tiros_puerta",
-    "pases_clave",
-    # Técnico
-    "pases_completados",
-    "pases_totales",
-    "duelos_ganados",
-    "duelos_totales",
-    # Defensivo
-    "tackles",
-    "intercepciones",
-    "duelos_aereos_ganados",
-    "duelos_aereos_totales",
-    # Posesión / pérdidas
-    "balones_perdidos",
-    "posesion_perdida",
-    "toques",  # 'toques' es útil p/ toques_balon_90 si lo tienes
-    # Disciplina
-    "tarjetas_amarillas",
-    "tarjetas_rojas",
-    "faltas_cometidas",
-    # Opcionales (si existen, mejor):
-    "big_chances_created",
-    "big_chances_missed",
-    "regates_exitosos",
-    "accurate_crosses",
-    "total_cross",
-    "goals_inside_box",
-    "goals_outside_box",
-    "was_fouled",
-]
+@st.cache_resource(show_spinner="Cargando modelo de evaluación por lotes...")
+def _load_batch_artifacts():
+    """Carga el modelo de producción, metadatos y umbral usando load_prediction_assets."""
+    model, metadata, _ = load_prediction_assets(ASSETS_DIR)
+    threshold = float(metadata.get("decision_threshold", 0.5))
+    return model, metadata, threshold
 
 
-def _ensure_columns(df: pd.DataFrame, cols: list):
-    for c in cols:
-        if c not in df.columns:
-            df[c] = np.nan
-    return df
+def featurize_batch_dataframe(df_raw: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """
+    Transforma un DataFrame crudo al formato exacto de 31 features de producción,
+    utilizando el pipeline unificado y validado de core/features.py y core/validation.py.
 
-
-def derive_features_from_raw(df_raw: pd.DataFrame) -> pd.DataFrame:
+    Retorna:
+        df_norm: DataFrame con metadata limpia y minutos normalizados.
+        X_validated: DataFrame con las 31 features en orden exacto validado.
+    """
     df = df_raw.copy()
-
-    # Normalizar nombres si el usuario cambió mayúsculas/minúsculas
     df.columns = [c.strip() for c in df.columns]
 
-    # Asegurar columnas mínimas
-    df = _ensure_columns(df, RAW_REQUIRED)
+    # Renombrar columnas a nombres canónicos
+    for old_col, new_col in COLUMN_RENAME_MAP.items():
+        if old_col in df.columns and new_col not in df.columns:
+            df.rename(columns={old_col: new_col}, inplace=True)
 
-    # Tipos básicos
-    for c in [
-        "edad",
-        "minutos_jugados_total",
-        "partidos_totales",
-        "partidos_titular",
-        "goles",
-        "asistencias",
-        "tiros_totales",
-        "tiros_puerta",
-        "pases_clave",
-        "pases_completados",
-        "pases_totales",
-        "duelos_ganados",
-        "duelos_totales",
-        "tackles",
-        "intercepciones",
-        "duelos_aereos_ganados",
-        "duelos_aereos_totales",
-        "balones_perdidos",
-        "posesion_perdida",
-        "toques",
-        "tarjetas_amarillas",
-        "tarjetas_rojas",
-        "faltas_cometidas",
-        "big_chances_created",
-        "big_chances_missed",
-        "regates_exitosos",
-        "accurate_crosses",
-        "total_cross",
-        "goals_inside_box",
-        "goals_outside_box",
-        "was_fouled",
-    ]:
-        if c in df.columns:
-            df[c] = pd.to_numeric(df[c], errors="coerce")
+    # Columnas contextuales obligatorias con valores por defecto
+    if "club_destino" not in df.columns:
+        df["club_destino"] = "Sin Destino"
+    if "club_origen" not in df.columns:
+        df["club_origen"] = "Libre"
+    if "posicion" not in df.columns:
+        df["posicion"] = "Mediocampista"
+    if "nacionalidad_str" not in df.columns:
+        df["nacionalidad_str"] = "Perú"
+    if "edad" not in df.columns:
+        df["edad"] = 25
+    if "nombre_jugador" not in df.columns:
+        df["nombre_jugador"] = [f"Jugador {i + 1}" for i in range(len(df))]
 
-    # Derivados por-90
-    m = df["minutos_jugados_total"].fillna(0)
-
-    df["contribuciones_gol_90"] = _per90(
-        df["goles"].fillna(0) + df["asistencias"].fillna(0), m
-    )
-    df["pases_clave_90"] = _per90(df["pases_clave"].fillna(0), m)
-    df["tiros_puerta_90"] = _per90(df["tiros_puerta"].fillna(0), m)
-
-    df["tackles_90"] = _per90(df["tackles"].fillna(0), m)
-    df["intercepciones_90"] = _per90(df["intercepciones"].fillna(0), m)
-    df["duelos_aereos_90"] = _per90(df["duelos_aereos_ganados"].fillna(0), m)
-
-    # Pérdidas / posesión / toques
-    df["perdidas_posesion_90"] = _per90(df["posesion_perdida"].fillna(0), m)
-    # Si tienes 'toques' brutos:
-    df["toques_balon_90"] = _per90(df["toques"].fillna(0), m)
-
-    # Disciplina / faltas
-    df["faltas_cometidas_90"] = _per90(df["faltas_cometidas"].fillna(0), m)
-    df["tarjetas_90"] = _per90(
-        df["tarjetas_amarillas"].fillna(0) + df["tarjetas_rojas"].fillna(0), m
-    )
-
-    # Porcentajes
-    df["titularidad_pct"] = _pct(
-        df["partidos_titular"].fillna(0), df["partidos_totales"].fillna(0)
-    )
-    df["duelos_ganados_pct"] = _pct(
-        df["duelos_ganados"].fillna(0), df["duelos_totales"].fillna(0)
-    )
-    df["pases_acertados_pct"] = _pct(
-        df["pases_completados"].fillna(0), df["pases_totales"].fillna(0)
-    )
-
-    # Big chances / regates (si existen)
-    df["big_chances_created_90"] = _per90(df.get("big_chances_created", 0), m)
-    df["big_chances_missed_90"] = _per90(df.get("big_chances_missed", 0), m)
-    df["regates_exitosos_90"] = _per90(df.get("regates_exitosos", 0), m)
-
-    # Centros: ratio
-    total_cross = df.get("total_cross", np.nan)
-    acc_cross = df.get("accurate_crosses", np.nan)
-    df["ratio_centros_acertados"] = _safe_div(acc_cross, total_cross, default=0.0)
-
-    # Goles en área: ratio
-    inside = df.get("goals_inside_box", np.nan)
-    outside = df.get("goals_outside_box", np.nan)
-    df["ratio_goles_area"] = _safe_div(inside, (inside + outside), default=0.0)
-
-    # Fue-fauleado (si existe)
-    df["veces_faulado_90"] = _per90(df.get("was_fouled", 0), m)
-
-    # Nacionalidad → dummies
-    def _map_nacionalidad(n):
-        n = str(n).strip().lower()
-        if "peru" in n or "perú" in n:
-            return "Perú"
-        if "uruguay" in n:
-            return "Uruguay"
-        if "colombia" in n:
-            return "Colombia"
-        return "Otras"
-
-    nat = df["nacionalidad"].apply(_map_nacionalidad)
-    df["nac_Perú"] = (nat == "Perú").astype(int)
-    df["nac_Uruguay"] = (nat == "Uruguay").astype(int)
-    df["nac_Colombia"] = (nat == "Colombia").astype(int)
-    df["nac_Otras"] = (nat == "Otras").astype(int)
-
-    # Posición → dummies (solo las usadas en tu dataset final)
-    pos = df["posicion"].astype(str).str.lower()
-    df["pos_Delantero"] = pos.str.contains("delan").astype(int)
-    df["pos_Mediocampista"] = pos.str.contains("medio").astype(int)
-
-    # Flags de contexto (opcionales); si el usuario no los provee, asumir 0
-    for c in [
-        "contexto_equipo_top",
-        "proviene_liga_extranjera",
-        "proviene_club_grande",
-    ]:
+    # Validar coherencia entre tiros
+    for c in ["shotsOnTarget", "shotsOffTarget", "blockedShots", "totalShots"]:
         if c not in df.columns:
             df[c] = 0
-        df[c] = pd.to_numeric(df[c], errors="coerce").fillna(0).astype(int)
+        df[c] = pd.to_numeric(df[c], errors="coerce").fillna(0)
 
-    # edad y minutos ya vienen; asegurar tipo
-    df["edad"] = pd.to_numeric(df["edad"], errors="coerce")
-    df["minutos_jugados_total"] = pd.to_numeric(
-        df["minutos_jugados_total"], errors="coerce"
-    )
+    suma_tiros = df["shotsOnTarget"] + df["shotsOffTarget"] + df["blockedShots"]
+    df["totalShots"] = np.maximum(df["totalShots"], suma_tiros)
 
-    # Columnas finales candidatas (sin targets ni fugas)
-    derived_cols = [
-        "edad",
-        "contribuciones_gol_90",
-        "pases_clave_90",
-        "tiros_puerta_90",
-        "tackles_90",
-        "faltas_cometidas_90",
-        "tarjetas_90",
-        "minutos_jugados_total",
-        "titularidad_pct",
-        "intercepciones_90",
-        "duelos_ganados_pct",
-        "big_chances_created_90",
-        "big_chances_missed_90",
-        "conversion_tiros_pct",  # OJO: si no existe origen directo, lo dejamos en 0
-        "duelos_aereos_90",
-        "regates_exitosos_90",
-        "perdidas_posesion_90",
-        "pases_acertados_pct",
-        "ratio_goles_area",
-        "ratio_centros_acertados",
-        "veces_faulado_90",
-        "toques_balon_90",
-        "pos_Delantero",
-        "pos_Mediocampista",
-        "nac_Colombia",
-        "nac_Otras",
-        "nac_Perú",
-        "nac_Uruguay",
-        "contexto_equipo_top",
-        "proviene_liga_extranjera",
-        "proviene_club_grande",
-    ]
+    # 1. Pipeline numérico y contextual canónico
+    df_featured = crear_features_numericas(df)
+    df_featured = crear_features_contextuales(df_featured)
 
-    # Si 'conversion_tiros_pct' no puede calcularse con lo que trae el usuario, dejar 0
-    if "conversion_tiros_pct" not in df.columns:
-        df["conversion_tiros_pct"] = 0.0
+    # 2. Seleccionar exactamente las 31 features requeridas
+    missing_features = [f for f in EXPECTED_FEATURES_31 if f not in df_featured.columns]
+    for mf in missing_features:
+        df_featured[mf] = 0.0
 
-    # Subconjunto derivado (sin alterar columnas originales)
-    out = df.copy()
+    X_final = df_featured[EXPECTED_FEATURES_31].copy()
 
-    # Mantener nombre para la salida final
-    if "nombre_jugador" not in out.columns:
-        out["nombre_jugador"] = ""
+    # 3. Validación estricta de schema y rangos en tiempo de ejecución
+    validate_features_dataframe(X_final)
 
-    # Devolver merged (para poder luego alinear contra feature_order)
-    return out, derived_cols
+    return df, X_final
 
 
-# =====================================
-# Alineación de features al orden de entrenamiento
-# =====================================
-def build_X_for_model(
-    df_derived: pd.DataFrame, feature_order: list[str]
-) -> pd.DataFrame:
-    X = pd.DataFrame(index=df_derived.index)
-    missing = []
-    for col in feature_order:
-        if col in df_derived.columns:
-            X[col] = pd.to_numeric(df_derived[col], errors="coerce")
-        else:
-            # Si falta la feature, imputar 0 y registrar
-            X[col] = 0.0
-            missing.append(col)
-
-    # Warnings útiles
-    if missing:
-        st.warning(f"Columnas ausentes imputadas con 0: {missing}")
-
-    # Seguridad ante NaNs
-    X = X.fillna(0.0)
-    return X
-
-
-# =====================================
-# Render principal (página lotes)
-# =====================================
 def render():
     st.title("Evaluación por Lotes")
     st.caption(
-        "Sube un Excel con datos crudos de jugadores; la app derivará las métricas por-90 y predecirá el **riesgo de fichaje**."
+        "Sube un archivo Excel o CSV con métricas de jugadores. La plataforma aplicará la ingeniería de características "
+        "oficial y evaluará el riesgo predictivo con el modelo RandomForest optimizado."
     )
 
-    with st.expander("Instrucciones", expanded=True):
-        st.markdown("""
-        1) **Descarga la plantilla** y complétala con tus jugadores (métricas crudas).  
-        2) **Sube el Excel**.  
-        3) La app derivará automáticamente métricas por-90 y porcentajes requeridos.  
-        4) Se filtrarán jugadores con **< 450 minutos** por robustez estadística.  
-        5) Obtendrás **predicción, probabilidad** y podrás **descargar** resultados.
-        """)
+    with st.expander("ℹ️ Metodología y Reglas de Evaluación", expanded=True):
+        st.markdown(
+            f"""
+        1. **Descarga la plantilla** para garantizar la compatibilidad de columnas.
+        2. **Guarda de Inactividad (< {MIN_MINUTES} min):** Siguiendo la metodología de la tesis, los jugadores con menos de {MIN_MINUTES} minutos jugados
+           se clasifican de forma directa como **Muestra Insuficiente / Alto Riesgo Directo**, sin extrapolar métricas con bajo rodaje.
+        3. **Inferencia de Rendimiento (≥ {MIN_MINUTES} min):** Para jugadores con rodaje representativo, el modelo calcula la probabilidad matemática
+           de riesgo basada en métricas estandarizadas por 90 minutos y contexto táctico.
+        """
+        )
 
-    # Botón descarga plantilla
     render_boton_plantilla()
-
     st.markdown("---")
 
     archivo = st.file_uploader(
-        "Sube tu archivo Excel",
-        type=["xlsx", "xls"],
-        help="Usa la plantilla para asegurar nombres y formatos",
+        "Sube tu archivo Excel o CSV",
+        type=["xlsx", "xls", "csv"],
+        help="Usa la plantilla oficial para asegurar compatibilidad de datos",
     )
 
     if not archivo:
         return
 
     try:
-        df_raw = pd.read_excel(archivo)
+        if archivo.name.endswith(".csv"):
+            df_raw = pd.read_csv(archivo, sep=None, engine="python")
+        else:
+            df_raw = pd.read_excel(archivo)
     except Exception as e:
-        st.error(f"No pude leer el Excel: {e}")
+        st.error(f"❌ Error al leer el archivo: {e}")
         return
 
-    st.success(f"Archivo cargado: **{archivo.name}**")
-    st.markdown("### Vista previa")
-    st.dataframe(df_raw.head(10), use_container_width=True)
+    st.success(f"✅ Archivo cargado: **{archivo.name}** ({len(df_raw)} registros)")
+    st.markdown("### Vista previa de datos ingresados")
+    st.dataframe(df_raw.head(10), width="stretch")
 
-    # Derivar features
-    df_derived, derived_cols = derive_features_from_raw(df_raw)
+    # Cargar modelo y configuración
+    try:
+        model, metadata, threshold = _load_batch_artifacts()
+    except Exception as e:
+        st.error(f"❌ Error al cargar modelo de producción: {e}")
+        return
 
-    # Filtro por minutos
-    n_before = len(df_derived)
-    df_derived = df_derived[df_derived["minutos_jugados_total"] >= MIN_MINUTES].copy()
-    n_after = len(df_derived)
-    dropped = n_before - n_after
-    if dropped > 0:
+    # Transformación de features
+    try:
+        df_norm, X = featurize_batch_dataframe(df_raw)
+    except Exception as e:
+        st.error(f"❌ Error en validación de features: {e}")
+        return
+
+    # Inferencia con respeto estricto de la guarda de negocio (< 450 minutos)
+    with st.spinner("Ejecutando pipeline de inferencia por lotes..."):
+        minutos = df_norm["minutesPlayed"].fillna(0).astype(int)
+        mask_inactivos = minutos < MIN_MINUTES
+        mask_activos = ~mask_inactivos
+
+        predicciones = [""] * len(df_norm)
+        probabilidades = [np.nan] * len(df_norm)
+
+        # 1. Inactivos / Muestra insuficiente (< 450 min): Alto Riesgo Directo
+        for idx in df_norm[mask_inactivos].index:
+            predicciones[idx] = "Muestra Insuficiente (Alto Riesgo)"
+            probabilidades[idx] = 1.0
+
+        # 2. Activos (>= 450 min): Inferencia con RandomForest
+        if mask_activos.any():
+            X_activos = X.loc[mask_activos]
+            if hasattr(model, "predict_proba"):
+                probas_activos = model.predict_proba(X_activos)[:, 1]
+            else:
+                probas_activos = model.predict(X_activos).astype(float)
+
+            for idx, prob in zip(df_norm[mask_activos].index, probas_activos):
+                etiqueta, _ = clasificar_riesgo(prob, threshold)
+                predicciones[idx] = etiqueta
+                probabilidades[idx] = float(prob)
+
+    # Construir tabla de resultados
+    resultados = pd.DataFrame(index=df_norm.index)
+    resultados["Jugador"] = df_norm.get("nombre_jugador", "").astype(str)
+    resultados["Evaluación"] = predicciones
+    resultados["Probabilidad Riesgo"] = [
+        f"{p * 100:.1f}%" if not np.isnan(p) else "N/A" for p in probabilidades
+    ]
+    resultados["Minutos"] = minutos
+    resultados["Edad"] = df_norm.get("edad", 25).fillna(25).astype(int)
+    resultados["Posición"] = df_norm.get("posicion", "Desconocida").astype(str)
+    resultados["Nacionalidad"] = df_norm.get("nacionalidad_str", "Otras").astype(str)
+    resultados["Club Origen"] = df_norm.get("club_origen", "Libre").astype(str)
+    resultados["Club Destino"] = df_norm.get("club_destino", "Sin Destino").astype(str)
+
+    st.markdown("### 📊 Resultados de la Evaluación por Lotes")
+
+    n_insuficientes = mask_inactivos.sum()
+    n_alto = sum(1 for p in predicciones if p == "ALTO RIESGO")
+    n_bajo = sum(1 for p in predicciones if p == "BAJO RIESGO")
+
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Total Jugadores", len(df_norm))
+    c2.metric("Bajo Riesgo", n_bajo)
+    c3.metric("Alto Riesgo", n_alto)
+    c4.metric("Muestra Insuficiente (<450m)", n_insuficientes)
+
+    if n_insuficientes > 0:
         st.warning(
-            f"{dropped} jugadores fueron omitidos por tener < {MIN_MINUTES} minutos."
+            f"ℹ️ {n_insuficientes} jugador(es) tienen menos de {MIN_MINUTES} minutos jugados. "
+            "Han sido clasificados automáticamente como 'Muestra Insuficiente (Alto Riesgo)' "
+            "conforme al criterio de disponibilidad deportiva del estudio."
         )
 
-    if df_derived.empty:
-        st.error("No quedaron jugadores con minutos suficientes.")
-        return
-
-    # Cargar modelo y columnas
-    model, feat_order, threshold = _load_model_and_columns()
-
-    # Construir X alineado
-    X = build_X_for_model(df_derived, feat_order)
-    X = X.astype(np.float32)
-
-    # Predicción
-    with st.spinner("Calculando predicciones..."):
-        try:
-            if hasattr(model, "predict_proba"):
-                proba = model.predict_proba(X)[:, 1]
-            else:
-                # fallback (poco frecuente con XGBClassifier)
-                scores = model.decision_function(X)
-                # min-max a [0,1] para simular probas
-                proba = (scores - scores.min()) / (scores.max() - scores.min() + 1e-12)
-        except Exception as e:
-            st.error(f"Error al predecir: {e}")
-            return
-
-    y_pred = (proba >= float(threshold)).astype(int)
-    etiqueta = np.where(y_pred == 1, "Alto Riesgo", "Bajo Riesgo")
-
-    # Armar resultados para mostrar/descargar
-    out_cols = ["nombre_jugador"] if "nombre_jugador" in df_derived.columns else []
-    resultados = pd.DataFrame(index=df_derived.index)
-    if out_cols:
-        resultados["nombre_jugador"] = df_derived["nombre_jugador"].astype(str)
-
-    resultados["Predicción"] = etiqueta
-    resultados["Probabilidad"] = np.round(proba, 4)
-    resultados["Minutos"] = df_derived["minutos_jugados_total"].astype(int)
-    resultados["Edad"] = df_derived["edad"].fillna(0).astype(int)
-    resultados["Posición"] = df_derived.get("posicion", "").astype(str)
-    resultados["Nacionalidad"] = df_derived.get("nacionalidad", "").astype(str)
-
-    st.markdown("### Resultados")
-    st.dataframe(resultados, use_container_width=True)
+    st.dataframe(resultados, width="stretch")
 
     # Descarga CSV
-    csv = resultados.to_csv(index=False)
+    csv_data = resultados.to_csv(index=False, sep=";", encoding="utf-8-sig")
     st.download_button(
-        label="Descargar Resultados (CSV)",
-        data=csv,
-        file_name="resultados_evaluacion_lotes.csv",
+        label="📥 Descargar Reporte de Fichajes (CSV)",
+        data=csv_data,
+        file_name="reporte_evaluacion_lotes.csv",
         mime="text/csv",
     )
 
 
 def render_boton_plantilla():
-    # Plantilla mínima con columnas crudas recomendadas
+    """Genera la plantilla Excel con nombres de columnas estandarizados."""
     plantilla_df = pd.DataFrame(
         {
-            "nombre_jugador": ["Ejemplo Jugador 1", "Ejemplo Jugador 2"],
-            "edad": [25, 28],
-            "posicion": ["Mediocampista", "Delantero"],
-            "nacionalidad": ["Peruana", "Uruguaya"],
-            "minutos_jugados_total": [1800, 2100],
-            "partidos_totales": [22, 28],
-            "partidos_titular": [16, 21],
-            "goles": [5, 10],
-            "asistencias": [6, 4],
-            "tiros_totales": [30, 55],
-            "tiros_puerta": [14, 28],
-            "pases_clave": [18, 9],
-            "pases_completados": [520, 380],
-            "pases_totales": [680, 490],
-            "duelos_ganados": [90, 110],
-            "duelos_totales": [165, 190],
-            "tackles": [28, 18],
-            "intercepciones": [17, 12],
-            "duelos_aereos_ganados": [25, 42],
-            "duelos_aereos_totales": [45, 70],
-            "balones_perdidos": [20, 25],
-            "posesion_perdida": [27, 33],
-            "toques": [1300, 1100],
-            "tarjetas_amarillas": [3, 5],
-            "tarjetas_rojas": [0, 1],
-            "faltas_cometidas": [22, 27],
-            # Opcionales (si los completas, mejor ajuste con tu set de entrenamiento):
-            "big_chances_created": [5, 4],
-            "big_chances_missed": [3, 2],
-            "regates_exitosos": [20, 18],
-            "accurate_crosses": [15, 10],
-            "total_cross": [65, 45],
-            "goals_inside_box": [7, 9],
-            "goals_outside_box": [3, 1],
-            "was_fouled": [36, 28],
-            # Flags de contexto (0/1):
-            "contexto_equipo_top": [0, 1],
-            "proviene_liga_extranjera": [1, 0],
-            "proviene_club_grande": [0, 0],
+            "nombre_jugador": ["Ejemplo Atacante", "Ejemplo Mediocentro"],
+            "edad": [26, 28],
+            "posicion": ["Delantero centro", "Mediocentro"],
+            "nacionalidad_str": ["Perú", "Uruguay"],
+            "club_origen": ["Cienciano", "Montevideo City Torque"],
+            "club_destino": ["Club Alianza Lima", "Universitario de Deportes"],
+            "minutesPlayed": [1800, 2100],
+            "appearances": [22, 28],
+            "started": [18, 24],
+            "goals": [9, 3],
+            "assists": [4, 7],
+            "totalShots": [45, 25],
+            "shotsOnTarget": [22, 10],
+            "shotsOffTarget": [15, 10],
+            "blockedShots": [8, 5],
+            "keyPasses": [20, 35],
+            "successfulDribbles": [18, 12],
+            "totalPasses": [450, 980],
+            "accuratePasses": [340, 830],
+            "accurateFinalThirdPasses": [65, 140],
+            "accurateCrosses": [12, 25],
+            "accurateLongBalls": [8, 45],
+            "clearances": [10, 28],
+            "aerialDuelsWon": [25, 30],
+            "dribbledPast": [8, 15],
+            "fouls": [24, 32],
+            "wasFouled": [35, 28],
+            "offsides": [14, 4],
+            "yellowCards": [3, 5],
+            "penaltiesTaken": [3, 1],
+            "penaltyGoals": [3, 1],
         }
     )
 
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="xlsxwriter") as writer:
-        plantilla_df.to_excel(writer, sheet_name="Jugadores", index=False)
+        plantilla_df.to_excel(writer, sheet_name="Plantilla_Fichajes", index=False)
     buffer.seek(0)
 
     st.download_button(
-        label="Descargar Plantilla Excel",
+        label="📄 Descargar Plantilla Excel Oficial",
         data=buffer,
-        file_name="plantilla_fichajes.xlsx",
+        file_name="plantilla_fichajes_liga1.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
